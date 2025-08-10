@@ -1,0 +1,903 @@
+// src/App.jsx
+import React, { useEffect, useRef, useState } from "react";
+import {
+  Flashlight,
+  Ruler,
+  Clock,
+  Timer as TimerIcon,
+  Plus,
+  Minus,
+  Compass as CompassIcon,
+  ArrowLeft,
+  Zap,
+  Grid,
+  FilePlus,
+  Repeat,
+  Volume2,
+  Qrcode,
+  Calculator,
+} from "lucide-react";
+
+/*
+  Multitool PRO - Single-file React component
+  - Requires: lucide-react (icons) and Tailwind (optional)
+  - Designed for mobile-first, responsive
+  - Many features use browser APIs; feature-detect and fallback gracefully
+*/
+
+/* ----------------------------- Helpers ----------------------------- */
+const pad = (n, size = 2) => n.toString().padStart(size, "0");
+
+// format ms -> HH:MM:SS.cc (centiseconds)
+function formatMs(ms) {
+  if (ms < 0) ms = 0;
+  const hours = Math.floor(ms / 3600000);
+  const minutes = Math.floor((ms % 3600000) / 60000);
+  const seconds = Math.floor((ms % 60000) / 1000);
+  const centis = Math.floor((ms % 1000) / 10); // two digits
+  return `${pad(hours, 2)}:${pad(minutes, 2)}:${pad(seconds, 2)}.${pad(centis, 2)}`;
+}
+
+/* -------------------------- Audio / Beep --------------------------- */
+function useBeep() {
+  const ctxRef = useRef(null);
+  function ensure() {
+    if (!ctxRef.current) ctxRef.current = new (window.AudioContext || window.webkitAudioContext)();
+    return ctxRef.current;
+  }
+  function beep(freq = 880, duration = 120) {
+    try {
+      const ctx = ensure();
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = freq;
+      o.connect(g);
+      g.connect(ctx.destination);
+      g.gain.value = 0.0001;
+      o.start();
+      g.gain.exponentialRampToValueAtTime(0.5, ctx.currentTime + 0.01);
+      setTimeout(() => {
+        g.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration / 1000);
+        setTimeout(() => o.stop(), duration + 20);
+      }, 0);
+    } catch (e) {
+      // silently ignore
+    }
+  }
+  return { beep };
+}
+
+/* --------------------------- Main App ------------------------------ */
+export default function App() {
+  const [screen, setScreen] = useState("menu"); // 'menu' or tool id
+  const [active, setActive] = useState(null);
+
+  const { beep } = useBeep();
+
+  const tools = [
+    { id: "latarka", label: "Latarka", icon: <Flashlight className="w-6 h-6" />, color: "bg-yellow-400" },
+    { id: "linijka", label: "Linijka", icon: <Ruler className="w-6 h-6" />, color: "bg-blue-400" },
+    { id: "stoper", label: "Stoper", icon: <Clock className="w-6 h-6" />, color: "bg-green-400" },
+    { id: "timer", label: "Timer", icon: <TimerIcon className="w-6 h-6" />, color: "bg-orange-400" },
+    { id: "licznik", label: "Licznik", icon: <Plus className="w-6 h-6" />, color: "bg-purple-500" },
+    { id: "poziomica", label: "Poziomica", icon: <CompassIcon className="w-6 h-6" />, color: "bg-red-400" },
+
+    // extra 6
+    { id: "kalkulator", label: "Kalkulator", icon: <Calculator className="w-6 h-6" />, color: "bg-sky-500" },
+    { id: "kompas", label: "Kompas", icon: <CompassIcon className="w-6 h-6" />, color: "bg-emerald-500" },
+    { id: "notatnik", label: "Notatnik", icon: <FilePlus className="w-6 h-6" />, color: "bg-indigo-500" },
+    { id: "konwerter", label: "Konwerter", icon: <Repeat className="w-6 h-6" />, color: "bg-fuchsia-500" },
+    { id: "miernik", label: "Miernik hałasu", icon: <Volume2 className="w-6 h-6" />, color: "bg-rose-500" },
+    { id: "qr", label: "Czytnik QR", icon: <Qrcode className="w-6 h-6" />, color: "bg-amber-500" },
+  ];
+
+  function openTool(id) {
+    beep(1200, 60);
+    setActive(id);
+    setScreen("tool");
+  }
+  function backToMenu() {
+    beep(1000, 50);
+    // components should clean up on unmount
+    setScreen("menu");
+    setActive(null);
+  }
+
+  return (
+    <div className="min-h-screen bg-gradient-to-br from-slate-50 to-slate-100 p-4">
+      <div className="max-w-3xl mx-auto bg-white rounded-2xl shadow-lg p-4">
+        {screen === "menu" && (
+          <>
+            <h1 className="text-2xl font-bold text-center mb-6">📱 Multitool — PRO</h1>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+              {tools.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => openTool(t.id)}
+                  className={`${t.color} text-white rounded-2xl p-5 flex flex-col items-center justify-center shadow transform hover:scale-105 transition`}
+                >
+                  {t.icon}
+                  <span className="mt-2 font-semibold text-sm">{t.label}</span>
+                </button>
+              ))}
+            </div>
+            <p className="mt-4 text-xs text-slate-500">Uwaga: niektóre narzędzia (kamera, mikrofon, sensory) wymagają uprawnień urządzenia.</p>
+          </>
+        )}
+
+        {screen === "tool" && active === "latarka" && <Latarka onBack={backToMenu} beep={beep} />}
+        {screen === "tool" && active === "linijka" && <Linijka onBack={backToMenu} />}
+        {screen === "tool" && active === "stoper" && <Stoper onBack={backToMenu} beep={beep} />}
+        {screen === "tool" && active === "timer" && <TimerTool onBack={backToMenu} beep={beep} />}
+        {screen === "tool" && active === "licznik" && <Licznik onBack={backToMenu} beep={beep} />}
+        {screen === "tool" && active === "poziomica" && <Poziomica onBack={backToMenu} />}
+        {screen === "tool" && active === "kalkulator" && <Kalkulator onBack={backToMenu} />}
+        {screen === "tool" && active === "kompas" && <Kompas onBack={backToMenu} />}
+        {screen === "tool" && active === "notatnik" && <Notatnik onBack={backToMenu} />}
+        {screen === "tool" && active === "konwerter" && <Konwerter onBack={backToMenu} />}
+        {screen === "tool" && active === "miernik" && <MiernikHalasu onBack={backToMenu} />}
+        {screen === "tool" && active === "qr" && <QrReader onBack={backToMenu} />}
+
+        <footer className="mt-6 text-xs text-slate-400">Multitool • gotowe do integracji z Capacitor / PWA / packaging</footer>
+      </div>
+    </div>
+  );
+}
+
+/* ---------------------------- COMPONENTS --------------------------- */
+
+/* ---------- BackHeader ---------- */
+function BackHeader({ title, onBack }) {
+  return (
+    <div className="mb-4">
+      <button onClick={onBack} className="flex items-center gap-2 text-slate-600 mb-3">
+        <ArrowLeft className="w-5 h-5" /> Powrót do menu
+      </button>
+      <h2 className="text-lg font-semibold">{title}</h2>
+    </div>
+  );
+}
+
+/* ---------- Latarka ---------- */
+function Latarka({ onBack, beep }) {
+  const [on, setOn] = useState(false);
+  const [screenLight, setScreenLight] = useState(false);
+  const streamRef = useRef(null);
+
+  async function toggle() {
+    beep(1000, 60);
+    if (!on) {
+      try {
+        const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+        streamRef.current = s;
+        const track = s.getVideoTracks()[0];
+        const caps = track.getCapabilities ? track.getCapabilities() : {};
+        if (caps && caps.torch) {
+          await track.applyConstraints({ advanced: [{ torch: true }] });
+          setScreenLight(false);
+        } else {
+          // fallback
+          setScreenLight(true);
+          track.stop();
+          streamRef.current = null;
+        }
+      } catch (e) {
+        // permission or not available
+        setScreenLight(true);
+      }
+    } else {
+      // turn off
+      if (streamRef.current) {
+        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current = null;
+      }
+      setScreenLight(false);
+    }
+    setOn((v) => !v);
+  }
+
+  useEffect(() => {
+    return () => {
+      if (streamRef.current) streamRef.current.getTracks().forEach((t) => t.stop());
+    };
+  }, []);
+
+  return (
+    <div>
+      <BackHeader title="Latarka" onBack={onBack} />
+      <div className="flex flex-col items-center gap-4 mt-6">
+        <button onClick={toggle} className={`px-6 py-3 rounded-2xl font-bold ${on ? "bg-slate-800 text-white" : "bg-yellow-400 text-black"}`}>
+          {on ? "Wyłącz" : "Włącz"}
+        </button>
+        <label className="text-sm">
+          <input type="checkbox" checked={screenLight} onChange={(e) => setScreenLight(e.target.checked)} /> Zawsze użyj światła ekranu (fallback)
+        </label>
+        {on && screenLight && <div className="w-full h-64 bg-white rounded-lg mt-4 flex items-center justify-center"><span className="text-slate-800">Ekran = latarka — zwiększ jasność</span></div>}
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Linijka ---------- */
+function Linijka({ onBack }) {
+  const [unit, setUnit] = useState("cm");
+  const [cal, setCal] = useState(1);
+  const [dpi, setDpi] = useState(window.devicePixelRatio * 96);
+  useEffect(() => {
+    function onResize() {
+      setDpi(window.devicePixelRatio * 96);
+    }
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const maxCm = unit === "cm" ? 30 : 12;
+
+  function pxForCm(cm) {
+    const inches = cm / 2.54;
+    return inches * dpi * cal;
+  }
+
+  return (
+    <div>
+      <BackHeader title="Linijka" onBack={onBack} />
+      <div className="mt-4">
+        <div className="flex gap-3 items-center mb-3">
+          <select value={unit} onChange={(e) => setUnit(e.target.value)} className="p-2 rounded border">
+            <option value="cm">cm</option>
+            <option value="in">in</option>
+          </select>
+          <div className="flex items-center gap-2">
+            <label className="text-sm">Kalibracja</label>
+            <input type="range" min={0.8} max={1.2} step={0.001} value={cal} onChange={(e) => setCal(Number(e.target.value))} />
+          </div>
+          <button onClick={() => setCal(1)} className="px-3 py-1 rounded bg-slate-100">Reset</button>
+        </div>
+
+        <div className="overflow-x-auto border rounded-lg p-4">
+          <div style={{ width: pxForCm(maxCm) }} className="relative h-28 bg-gradient-to-b from-white to-slate-50">
+            {Array.from({ length: maxCm * 10 + 1 }).map((_, i) => {
+              const cmVal = (i / 10) * (unit === "cm" ? 1 : 2.54);
+              const left = Math.max(0, pxForCm(cmVal) - 1);
+              const height = i % 10 === 0 ? 22 : i % 5 === 0 ? 14 : 8;
+              return (
+                <div key={i} style={{ left }} className="absolute bottom-0 w-[2px] bg-slate-600">
+                  <div style={{ height }} />
+                  {i % 10 === 0 && <div className="absolute -bottom-6 text-xs left-0">{unit === "cm" ? (i / 10).toFixed(0) : ((i / 10) / 2.54).toFixed(1)}</div>}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+        <p className="mt-2 text-sm text-slate-600">Porada: użyj przedmiotu o znanej długości (np. karta 8.56 cm) i dostosuj kalibrację.</p>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Stoper (high precision) ---------- */
+function Stoper({ onBack, beep }) {
+  const [running, setRunning] = useState(false);
+  const [elapsed, setElapsed] = useState(0); // ms
+  const startRef = useRef(null);
+  const rafRef = useRef(null);
+
+  function tick() {
+    setElapsed(Date.now() - startRef.current);
+    rafRef.current = requestAnimationFrame(tick);
+  }
+
+  function start() {
+    if (!running) {
+      startRef.current = Date.now() - elapsed;
+      setRunning(true);
+      rafRef.current = requestAnimationFrame(tick);
+      beep(900, 80);
+    }
+  }
+  function stop() {
+    if (running) {
+      cancelAnimationFrame(rafRef.current);
+      setRunning(false);
+      beep(700, 80);
+    }
+  }
+  function reset() {
+    stop();
+    setElapsed(0);
+    startRef.current = null;
+  }
+
+  useEffect(() => {
+    return () => {
+      cancelAnimationFrame(rafRef.current);
+    };
+  }, []);
+
+  return (
+    <div>
+      <BackHeader title="Stoper" onBack={onBack} />
+      <div className="mt-6 text-center">
+        <div className="text-4xl font-mono">{formatMs(elapsed)}</div>
+        <div className="flex justify-center gap-3 mt-4">
+          <button onClick={start} className="px-4 py-2 rounded bg-green-500 text-white">Start</button>
+          <button onClick={stop} className="px-4 py-2 rounded bg-yellow-500 text-white">Stop</button>
+          <button onClick={reset} className="px-4 py-2 rounded bg-red-500 text-white">Reset</button>
+        </div>
+        <div className="mt-3 text-xs text-slate-500">Czas (hh:mm:ss.cc)</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Timer (set HH:MM:SS.cc) ---------- */
+function TimerTool({ onBack, beep }) {
+  const [msValue, setMsValue] = useState(60000); // ms
+  const [running, setRunning] = useState(false);
+  const endRef = useRef(null);
+  const rafRef = useRef(null);
+  const [display, setDisplay] = useState(formatMs(60000));
+
+  // inputs
+  const [h, setH] = useState("00");
+  const [m, setM] = useState("01");
+  const [s, setS] = useState("00");
+  const [cc, setCc] = useState("00"); // centiseconds (00-99)
+
+  useEffect(() => {
+    setDisplay(formatMs(msValue));
+  }, [msValue]);
+
+  function buildMsFromInputs() {
+    const hh = Math.max(0, Number(h) || 0);
+    const mm = Math.max(0, Number(m) || 0);
+    const ss = Math.max(0, Number(s) || 0);
+    const c = Math.max(0, Number(cc) || 0);
+    return ((hh * 3600 + mm * 60 + ss) * 1000) + (c * 10);
+  }
+
+  function applyInputs() {
+    const v = buildMsFromInputs();
+    setMsValue(v);
+    setDisplay(formatMs(v));
+  }
+
+  function tick() {
+    const rem = Math.max(0, endRef.current - Date.now());
+    setMsValue(rem);
+    setDisplay(formatMs(rem));
+    if (rem <= 0) {
+      setRunning(false);
+      cancelAnimationFrame(rafRef.current);
+      beep(1200, 500); // long beep
+      alert("Timer zakończony");
+    } else {
+      rafRef.current = requestAnimationFrame(tick);
+    }
+  }
+
+  function start() {
+    if (msValue <= 0) return;
+    endRef.current = Date.now() + msValue;
+    setRunning(true);
+    rafRef.current = requestAnimationFrame(tick);
+    beep(900, 80);
+  }
+  function stop() {
+    setRunning(false);
+    if (endRef.current) {
+      // compute remaining
+      const rem = Math.max(0, endRef.current - Date.now());
+      setMsValue(rem);
+      setDisplay(formatMs(rem));
+    }
+    cancelAnimationFrame(rafRef.current);
+    beep(700, 80);
+  }
+  function reset() {
+    stop();
+    const v = buildMsFromInputs();
+    setMsValue(v);
+    setDisplay(formatMs(v));
+  }
+
+  useEffect(() => {
+    return () => cancelAnimationFrame(rafRef.current);
+  }, []);
+
+  return (
+    <div>
+      <BackHeader title="Timer" onBack={onBack} />
+      <div className="mt-4">
+        <div className="text-center text-3xl font-mono mb-3">{display}</div>
+
+        <div className="flex gap-2 justify-center mb-3">
+          <input className="w-16 p-2 text-center rounded border" value={h} onChange={(e) => setH(e.target.value.replace(/\D/g, ""))} />
+          <span className="py-2">:</span>
+          <input className="w-16 p-2 text-center rounded border" value={m} onChange={(e) => setM(e.target.value.replace(/\D/g, ""))} />
+          <span className="py-2">:</span>
+          <input className="w-16 p-2 text-center rounded border" value={s} onChange={(e) => setS(e.target.value.replace(/\D/g, ""))} />
+          <span className="py-2">.</span>
+          <input className="w-16 p-2 text-center rounded border" value={cc} onChange={(e) => setCc(e.target.value.replace(/\D/g, ""))} />
+        </div>
+
+        <div className="flex gap-3 justify-center mb-3">
+          <button onClick={() => { applyInputs(); }} className="px-3 py-2 rounded bg-slate-100">Ustaw</button>
+          <button onClick={start} className="px-3 py-2 rounded bg-green-500 text-white">Start</button>
+          <button onClick={stop} className="px-3 py-2 rounded bg-yellow-500 text-white">Stop</button>
+          <button onClick={reset} className="px-3 py-2 rounded bg-red-500 text-white">Reset</button>
+        </div>
+
+        <div className="text-xs text-slate-500 text-center">Wprowadź HH / MM / SS / CC (centiseconds). Kliknij Ustaw by zaktualizować timer.</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Licznik ---------- */
+function Licznik({ onBack, beep }) {
+  const [count, setCount] = useState(0);
+  return (
+    <div>
+      <BackHeader title="Licznik" onBack={onBack} />
+      <div className="mt-6 text-center">
+        <div className="text-6xl font-bold mb-4">{count}</div>
+        <div className="flex justify-center gap-3">
+          <button onClick={() => { setCount(c => c - 1); beep(600, 50); }} className="px-4 py-2 rounded bg-slate-200"> <Minus className="w-5 h-5 inline" /> </button>
+          <button onClick={() => { setCount(c => c + 1); beep(900, 50); }} className="px-4 py-2 rounded bg-purple-500 text-white"> <Plus className="w-5 h-5 inline" /> </button>
+          <button onClick={() => { setCount(0); beep(700, 60); }} className="px-4 py-2 rounded bg-slate-100">Reset</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Poziomica ---------- */
+function Poziomica({ onBack }) {
+  const [alpha, setAlpha] = useState(0);
+  const [beta, setBeta] = useState(0);
+  const [gamma, setGamma] = useState(0);
+
+  useEffect(() => {
+    function handler(e) {
+      setAlpha(e.alpha || 0);
+      setBeta(e.beta || 0);
+      setGamma(e.gamma || 0);
+    }
+    if (window.DeviceOrientationEvent) {
+      window.addEventListener("deviceorientation", handler);
+    }
+    return () => {
+      if (window.DeviceOrientationEvent) window.removeEventListener("deviceorientation", handler);
+    };
+  }, []);
+
+  return (
+    <div>
+      <BackHeader title="Poziomica" onBack={onBack} />
+      <div className="mt-4 flex gap-4 items-center">
+        <div className="w-40 h-40 rounded-full bg-slate-100 flex items-center justify-center relative overflow-hidden">
+          <div className="absolute w-10 h-10 rounded-full bg-amber-400" style={{ transform: `translate(${(gamma / 90) * 60}px, ${(beta / 90) * 60}px)` }} />
+        </div>
+        <div>
+          <div>alpha: {alpha.toFixed(1)}</div>
+          <div>beta: {beta.toFixed(1)}</div>
+          <div>gamma: {gamma.toFixed(1)}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Kalkulator ---------- */
+function Kalkulator({ onBack }) {
+  const [expr, setExpr] = useState("");
+  const [result, setResult] = useState("");
+
+  function safeEval(e) {
+    // Very small safe parser for basic arithmetic: + - * / % ^ parentheses
+    // We'll use Function but sanitize: allow only digits, operators, dot, parentheses, spaces
+    try {
+      if (!/^[0-9+\-*/(). %^]*$/.test(e)) {
+        return "Błąd (niedozwolone znaki)";
+      }
+      // Replace '^' with '**'
+      const normalized = e.replace(/\^/g, "**");
+      // eslint-disable-next-line no-new-func
+      const fn = new Function(`return (${normalized})`);
+      const r = fn();
+      if (typeof r === "number" && isFinite(r)) return r.toString();
+      return "Błąd";
+    } catch (err) {
+      return "Błąd";
+    }
+  }
+
+  function compute() {
+    setResult(safeEval(expr));
+  }
+
+  return (
+    <div>
+      <BackHeader title="Kalkulator" onBack={onBack} />
+      <div className="mt-4">
+        <input value={expr} onChange={(e) => setExpr(e.target.value)} className="w-full p-2 rounded border mb-2" placeholder="np. 12.5*(3+2)-4" />
+        <div className="flex gap-2">
+          <button onClick={() => setExpr((s) => s + "7")} className="px-3 py-2 rounded bg-slate-100">7</button>
+          <button onClick={() => setExpr((s) => s + "8")} className="px-3 py-2 rounded bg-slate-100">8</button>
+          <button onClick={() => setExpr((s) => s + "9")} className="px-3 py-2 rounded bg-slate-100">9</button>
+          <button onClick={() => setExpr((s) => s + "/")} className="px-3 py-2 rounded bg-amber-200">/</button>
+        </div>
+        <div className="flex gap-2 mt-2">
+          <button onClick={() => setExpr((s) => s + "4")} className="px-3 py-2 rounded bg-slate-100">4</button>
+          <button onClick={() => setExpr((s) => s + "5")} className="px-3 py-2 rounded bg-slate-100">5</button>
+          <button onClick={() => setExpr((s) => s + "6")} className="px-3 py-2 rounded bg-slate-100">6</button>
+          <button onClick={() => setExpr((s) => s + "*")} className="px-3 py-2 rounded bg-amber-200">*</button>
+        </div>
+        <div className="flex gap-2 mt-2">
+          <button onClick={() => setExpr((s) => s + "1")} className="px-3 py-2 rounded bg-slate-100">1</button>
+          <button onClick={() => setExpr((s) => s + "2")} className="px-3 py-2 rounded bg-slate-100">2</button>
+          <button onClick={() => setExpr((s) => s + "3")} className="px-3 py-2 rounded bg-slate-100">3</button>
+          <button onClick={() => setExpr((s) => s + "-")} className="px-3 py-2 rounded bg-amber-200">-</button>
+        </div>
+        <div className="flex gap-2 mt-2">
+          <button onClick={() => setExpr((s) => s + "0")} className="px-3 py-2 rounded bg-slate-100">0</button>
+          <button onClick={() => setExpr((s) => s + ".")} className="px-3 py-2 rounded bg-slate-100">.</button>
+          <button onClick={() => setExpr((s) => "(" + s + ")")} className="px-3 py-2 rounded bg-slate-100">( )</button>
+          <button onClick={() => setExpr((s) => s + "+")} className="px-3 py-2 rounded bg-amber-200">+</button>
+        </div>
+
+        <div className="flex gap-2 mt-4">
+          <button onClick={compute} className="px-4 py-2 rounded bg-green-500 text-white">Oblicz</button>
+          <button onClick={() => { setExpr(""); setResult(""); }} className="px-4 py-2 rounded bg-slate-100">Wyczyść</button>
+        </div>
+
+        <div className="mt-4">
+          <div className="text-xs text-slate-500">Wynik:</div>
+          <div className="p-2 rounded border bg-slate-50">{result}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Kompas (magnetic / orientation) ---------- */
+function Kompas({ onBack }) {
+  const [dir, setDir] = useState(null);
+  useEffect(() => {
+    function handler(e) {
+      // e.alpha is rotation around z axis in degrees [0,360), 0=North on some devices
+      if (typeof e.webkitCompassHeading !== "undefined") {
+        setDir(e.webkitCompassHeading);
+      } else if (e.alpha != null) {
+        // alpha may need to be transformed depending on orientation - simple fallback
+        setDir(e.alpha);
+      }
+    }
+    if (window.DeviceOrientationEvent) {
+      window.addEventListener("deviceorientation", handler, true);
+    }
+    return () => {
+      if (window.DeviceOrientationEvent) window.removeEventListener("deviceorientation", handler);
+    };
+  }, []);
+  return (
+    <div>
+      <BackHeader title="Kompas" onBack={onBack} />
+      <div className="mt-4 text-center">
+        <div className="text-3xl font-mono mb-4">{dir != null ? `${Math.round(dir)}°` : "Brak danych"}</div>
+        <div className="w-40 h-40 mx-auto rounded-full bg-slate-100 relative overflow-hidden">
+          <div className="absolute inset-0 flex items-center justify-center">
+            <div style={{ transform: `rotate(${dir || 0}deg)` }} className="w-0 h-0 border-[18px] border-l-transparent border-r-transparent border-b-red-500" />
+          </div>
+        </div>
+        <div className="mt-3 text-xs text-slate-500">Obróć urządzenie na płaskiej powierzchni. Dokładność zależy od czujników urządzenia.</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Notatnik (localStorage) ---------- */
+function Notatnik({ onBack }) {
+  const KEY = "multitool_notes_v1";
+  const [notes, setNotes] = useState([]);
+  const [text, setText] = useState("");
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) setNotes(JSON.parse(raw));
+    } catch (e) {}
+  }, []);
+
+  useEffect(() => {
+    localStorage.setItem(KEY, JSON.stringify(notes));
+  }, [notes]);
+
+  function addNote() {
+    if (!text.trim()) return;
+    const n = { id: Date.now(), text: text.trim() };
+    setNotes((s) => [n, ...s]);
+    setText("");
+  }
+  function remove(id) {
+    setNotes((s) => s.filter((x) => x.id !== id));
+  }
+
+  return (
+    <div>
+      <BackHeader title="Notatnik" onBack={onBack} />
+      <div className="mt-4">
+        <textarea value={text} onChange={(e) => setText(e.target.value)} className="w-full p-2 rounded border" rows={4} placeholder="Nowa notatka..." />
+        <div className="flex gap-2 mt-2">
+          <button onClick={addNote} className="px-4 py-2 rounded bg-indigo-500 text-white">Dodaj</button>
+          <button onClick={() => setText("")} className="px-4 py-2 rounded bg-slate-100">Wyczyść</button>
+        </div>
+        <div className="mt-4 space-y-2">
+          {notes.length === 0 && <div className="text-xs text-slate-500">Brak notatek</div>}
+          {notes.map((n) => (
+            <div key={n.id} className="p-2 rounded border bg-slate-50 flex justify-between items-start">
+              <div className="text-sm">{n.text}</div>
+              <button onClick={() => remove(n.id)} className="text-xs text-rose-500 ml-2">Usuń</button>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Konwerter jednostek (prosty) ---------- */
+function Konwerter({ onBack }) {
+  const [type, setType] = useState("length");
+  const [input, setInput] = useState("");
+  const [from, setFrom] = useState("m");
+  const [to, setTo] = useState("cm");
+  const types = {
+    length: { label: "Długość", units: ["m", "cm", "mm", "in", "ft"] },
+    weight: { label: "Waga", units: ["kg", "g", "lb", "oz"] },
+    temp: { label: "Temperatura", units: ["C", "F", "K"] },
+  };
+
+  function convert() {
+    const v = Number(input);
+    if (isNaN(v)) return "";
+    if (type === "length") {
+      // convert to meters
+      const toMeters = {
+        m: 1,
+        cm: 0.01,
+        mm: 0.001,
+        in: 0.0254,
+        ft: 0.3048,
+      };
+      const meters = v * toMeters[from];
+      return (meters / toMeters[to]).toString();
+    } else if (type === "weight") {
+      const toKg = { kg: 1, g: 0.001, lb: 0.45359237, oz: 0.0283495231 };
+      const kg = v * toKg[from];
+      return (kg / toKg[to]).toString();
+    } else if (type === "temp") {
+      if (from === to) return v.toString();
+      // to C
+      let c = v;
+      if (from === "F") c = (v - 32) * (5 / 9);
+      if (from === "K") c = v - 273.15;
+      // from C to target
+      if (to === "F") return (c * 9 / 5 + 32).toString();
+      if (to === "K") return (c + 273.15).toString();
+      return c.toString();
+    }
+    return "";
+  }
+
+  const out = convert();
+
+  return (
+    <div>
+      <BackHeader title="Konwerter jednostek" onBack={onBack} />
+      <div className="mt-4">
+        <div className="flex gap-2">
+          <select value={type} onChange={(e) => { setType(e.target.value); setFrom(""); setTo(""); }} className="p-2 rounded border">
+            {Object.entries(types).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
+          </select>
+          <input className="p-2 rounded border" placeholder="Wartość" value={input} onChange={(e) => setInput(e.target.value)} />
+        </div>
+
+        <div className="flex gap-2 mt-2">
+          <select value={from} onChange={(e) => setFrom(e.target.value)} className="p-2 rounded border">
+            {types[type].units.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+          <select value={to} onChange={(e) => setTo(e.target.value)} className="p-2 rounded border">
+            {types[type].units.map((u) => <option key={u} value={u}>{u}</option>)}
+          </select>
+        </div>
+
+        <div className="mt-4 p-2 rounded border bg-slate-50">
+          <div className="text-xs text-slate-500">Wynik:</div>
+          <div>{out || "—"}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Miernik hałasu (dB) ---------- */
+function MiernikHalasu({ onBack }) {
+  const [running, setRunning] = useState(false);
+  const [dB, setDB] = useState(null);
+  const streamRef = useRef(null);
+  const analyserRef = useRef(null);
+  const rafRef = useRef(null);
+  const audioCtxRef = useRef(null);
+
+  async function start() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      streamRef.current = stream;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      audioCtxRef.current = new AudioCtx();
+      const source = audioCtxRef.current.createMediaStreamSource(stream);
+      const analyser = audioCtxRef.current.createAnalyser();
+      analyser.fftSize = 2048;
+      analyserRef.current = analyser;
+      source.connect(analyser);
+      setRunning(true);
+      analyze();
+    } catch (e) {
+      alert("Brak dostępu do mikrofonu lub urządzenie nie wspiera tej funkcji.");
+    }
+  }
+
+  function stop() {
+    if (streamRef.current) {
+      streamRef.current.getTracks().forEach((t) => t.stop());
+      streamRef.current = null;
+    }
+    if (audioCtxRef.current) {
+      audioCtxRef.current.close();
+      audioCtxRef.current = null;
+    }
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    setRunning(false);
+    setDB(null);
+  }
+
+  function analyze() {
+    const analyser = analyserRef.current;
+    const bufferLength = analyser.frequencyBinCount;
+    const data = new Uint8Array(bufferLength);
+    function loop() {
+      analyser.getByteTimeDomainData(data);
+      // compute RMS
+      let sum = 0;
+      for (let i = 0; i < bufferLength; i++) {
+        const v = (data[i] - 128) / 128;
+        sum += v * v;
+      }
+      const rms = Math.sqrt(sum / bufferLength);
+      const db = 20 * Math.log10(rms);
+      const dbClamped = Number.isFinite(db) ? Math.round(db + 100) : null; // approx scaled
+      setDB(dbClamped);
+      rafRef.current = requestAnimationFrame(loop);
+    }
+    rafRef.current = requestAnimationFrame(loop);
+  }
+
+  useEffect(() => {
+    return () => stop();
+    // eslint-disable-next-line
+  }, []);
+
+  return (
+    <div>
+      <BackHeader title="Miernik hałasu" onBack={onBack} />
+      <div className="mt-4 text-center">
+        <div className="text-4xl font-bold mb-4">{dB != null ? `${dB} dB (relative)` : "—"}</div>
+        <div className="flex gap-3 justify-center">
+          {!running ? <button onClick={start} className="px-4 py-2 rounded bg-emerald-500 text-white">Start</button> : <button onClick={stop} className="px-4 py-2 rounded bg-rose-500 text-white">Stop</button>}
+        </div>
+        <div className="mt-3 text-xs text-slate-500">Wartości względne; aby uzyskać prawdziwe wartości dB SPL wymagane jest kalibrowanie przez znane źródło dźwięku.</div>
+      </div>
+    </div>
+  );
+}
+
+/* ---------- Czytnik QR (BarcodeDetector or fallback) ---------- */
+function QrReader({ onBack }) {
+  const videoRef = useRef(null);
+  const canvasRef = useRef(null);
+  const [supported, setSupported] = useState(false);
+  const [stream, setStream] = useState(null);
+  const [scanned, setScanned] = useState(null);
+  const rafRef = useRef(null);
+
+  useEffect(() => {
+    setSupported(typeof window.BarcodeDetector !== "undefined" || typeof window.navigator.mediaDevices !== "undefined");
+  }, []);
+
+  async function start() {
+    setScanned(null);
+    try {
+      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+      setStream(s);
+      if (videoRef.current) videoRef.current.srcObject = s;
+      if (window.BarcodeDetector) {
+        scanWithBarcodeDetector();
+      } else {
+        scanWithCanvas();
+      }
+    } catch (e) {
+      alert("Brak dostępu do kamery.");
+    }
+  }
+
+  function stop() {
+    if (stream) {
+      stream.getTracks().forEach((t) => t.stop());
+      setStream(null);
+    }
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+  }
+
+  async function scanWithBarcodeDetector() {
+    const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+    async function loop() {
+      if (!videoRef.current) return;
+      if (videoRef.current.readyState === 4) {
+        try {
+          const barcodes = await detector.detect(videoRef.current);
+          if (barcodes && barcodes.length) {
+            setScanned(barcodes[0].rawValue);
+            stop();
+            return;
+          }
+        } catch (e) {
+          // ignore
+        }
+      }
+      rafRef.current = requestAnimationFrame(loop);
+    }
+    rafRef.current = requestAnimationFrame(loop);
+  }
+
+  function scanWithCanvas() {
+    const ctx = canvasRef.current.getContext("2d");
+    function loop() {
+      if (!videoRef.current || videoRef.current.readyState !== 4) {
+        rafRef.current = requestAnimationFrame(loop);
+        return;
+      }
+      canvasRef.current.width = videoRef.current.videoWidth;
+      canvasRef.current.height = videoRef.current.videoHeight;
+      ctx.drawImage(videoRef.current, 0, 0);
+      // Attempt to use a lightweight jsQR if included — but here we can't import libs.
+      // Fallback: ask user to use BarcodeDetector or install PWA with library.
+      // We'll still show the camera view and let user take a snapshot.
+      rafRef.current = requestAnimationFrame(loop);
+    }
+    rafRef.current = requestAnimationFrame(loop);
+  }
+
+  useEffect(() => {
+    return () => stop();
+  }, []);
+
+  return (
+    <div>
+      <BackHeader title="Czytnik QR" onBack={() => { stop(); onBack(); }} />
+      <div className="mt-4 text-center">
+        {!supported && <div>Twoja przeglądarka nie wspiera kamerowego skanowania QR (BarcodeDetector). Spróbuj Chrome/Edge na Androidzie.</div>}
+        <div className="mx-auto w-full max-w-md">
+          <video ref={videoRef} className="w-full rounded border" autoPlay playsInline muted />
+          <canvas ref={canvasRef} className="hidden" />
+          <div className="flex gap-3 justify-center mt-3">
+            {!stream ? <button onClick={start} className="px-4 py-2 rounded bg-amber-500 text-white">Start</button> : <button onClick={() => { stop(); }} className="px-4 py-2 rounded bg-slate-100">Stop</button>}
+            {scanned && <button onClick={() => { navigator.clipboard?.writeText(scanned); alert("Skopiowano"); }} className="px-4 py-2 rounded bg-slate-200">Kopiuj</button>}
+          </div>
+          <div className="mt-3 text-sm">{scanned ? <>Zeskanowano: <b>{scanned}</b></> : "Brak zeskanowanego kodu"}</div>
+        </div>
+      </div>
+    </div>
+  );
+}
